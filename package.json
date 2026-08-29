@@ -1,0 +1,12 @@
+{
+  "name": "hot-potato-heist-lan",
+  "version": "12.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "ws": "8.21.3"
+  }
+}
