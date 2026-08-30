@@ -54,6 +54,14 @@
   const gameKeyGuideContent = document.querySelector("#gameKeyGuideContent");
   const gameKeyGuideToggle = document.querySelector("#gameKeyGuideToggle");
   const gameStageGuide = document.querySelector("#gameStageGuide");
+  const gameSessionButton = document.querySelector("#gameSessionButton");
+  const pauseEyebrow = document.querySelector("#pauseEyebrow");
+  const pauseTitle = document.querySelector("#pauseTitle");
+  const pauseHint = document.querySelector("#pauseHint");
+  const pauseResumeButton = document.querySelector("#pauseResumeButton");
+  const pauseRoomButton = document.querySelector("#pauseRoomButton");
+  const pauseExitButton = document.querySelector("#pauseExitButton");
+  const pauseNetworkNote = document.querySelector("#pauseNetworkNote");
   const replayButton = document.querySelector("#replayButton");
   const menuButton = document.querySelector("#menuButton");
   const selectionStep = document.querySelector("#selectionStep");
@@ -249,6 +257,7 @@
   const state = {
     phase: "menu",
     previousPhase: null,
+    pauseReturnPhase: null,
     phaseTimer: 0,
     elapsed: 0,
     lobbyMode: "ai",
@@ -585,6 +594,7 @@
     setScreen(endScreen, false);
     setScreen(pauseScreen, false);
     setGameplayGuides(false);
+    gameSessionButton.hidden = true;
     renderLobby();
     sound("select");
   }
@@ -741,8 +751,26 @@
     prepareMatch();
   }
 
-  function returnToMenu() {
+  function clearLocalNetworkRoom() {
+    network.room = null;
+    network.localSlot = null;
+    network.isHost = false;
+    network.pendingMatchConfig = null;
+    network.lastInput = "";
+    state.remoteInputs = {};
+    state.networkWorldPhase = null;
+  }
+
+  function leaveCurrentNetworkRoom() {
+    if (network.room) networkSend({ type: "leave_room" });
+    clearLocalNetworkRoom();
+  }
+
+  function returnToMenu(options = {}) {
+    if (options.leaveNetwork !== false && state.lobbyMode === "network") leaveCurrentNetworkRoom();
     state.phase = "menu";
+    state.previousPhase = null;
+    state.pauseReturnPhase = null;
     keys.clear();
     setScreen(startScreen, true);
     setScreen(lobbyScreen, false);
@@ -754,6 +782,43 @@
     setScreen(endScreen, false);
     setScreen(pauseScreen, false);
     setGameplayGuides(false);
+    gameSessionButton.hidden = true;
+  }
+
+  function enterLobbyAfterMatch(notice = "") {
+    state.phase = "lobby";
+    state.previousPhase = null;
+    state.pauseReturnPhase = null;
+    state.lobbyReady = [false, false, false, false];
+    state.characterConfirmed = [false, false, false, false];
+    state.remoteInputs = {};
+    state.networkWorldPhase = null;
+    network.pendingMatchConfig = null;
+    network.lastInput = "";
+    keys.clear();
+    setScreen(startScreen, false);
+    setScreen(lobbyScreen, true);
+    setScreen(selectionScreen, false);
+    setScreen(briefingScreen, false);
+    setScreen(stageIntroScreen, false);
+    setScreen(skillShopScreen, false);
+    setScreen(skillReminderScreen, false);
+    setScreen(endScreen, false);
+    setScreen(pauseScreen, false);
+    setGameplayGuides(false);
+    gameSessionButton.hidden = true;
+    renderLobby();
+    if (notice) showToast(notice, "#ffd36a", 3);
+  }
+
+  function requestReturnToRoom() {
+    if (state.lobbyMode === "network" && network.room) {
+      pauseRoomButton.disabled = true;
+      pauseRoomButton.textContent = "正在同步房间…";
+      networkSend({ type: "return_to_room" });
+      return;
+    }
+    enterLobbyAfterMatch("已返回准备大厅");
   }
 
   function networkSend(payload) {
@@ -784,14 +849,15 @@
         catch (error) { console.error("联机消息解析失败", error); }
       });
       socket.addEventListener("close", () => {
+        const interruptedMatch = state.lobbyMode === "network" && !["menu", "lobby", "ended"].includes(state.phase);
         network.connected = false;
-        network.room = null;
-        network.localSlot = null;
-        network.isHost = false;
-        state.remoteInputs = {};
+        clearLocalNetworkRoom();
         networkStatus.textContent = "服务器连接已断开，请刷新页面重试。";
         if (state.phase === "lobby") renderLobby();
-        else showToast("联机服务器连接已断开", "#ff6f67", 3);
+        else if (interruptedMatch) {
+          returnToMenu({ leaveNetwork: false });
+          showToast("联机服务器连接已断开，已安全退出本局", "#ff6f67", 3);
+        } else showToast("联机服务器连接已断开", "#ff6f67", 3);
       });
       socket.addEventListener("error", () => {
         networkStatus.textContent = "连接失败：请确认联机服务器已经启动。";
@@ -834,6 +900,15 @@
       if (local) network.localSlot = local.slot;
       network.isHost = message.room.hostSlot === network.localSlot;
       if (state.phase === "lobby") renderLobby();
+      return;
+    }
+    if (message.type === "match_returned_to_room") {
+      network.room = message.room;
+      const local = message.room.players.find(player => player.clientId === message.clientId);
+      if (local) network.localSlot = local.slot;
+      network.isHost = message.room.hostSlot === network.localSlot;
+      networkRoomCode.value = message.room.code;
+      enterLobbyAfterMatch(message.notice || "本局已结束，所有玩家已返回房间");
       return;
     }
     if (message.type === "match_start") {
@@ -909,7 +984,11 @@
   }
 
   function makeNetworkSnapshot() {
-    const worldPhase = ["skill_shop", "skill_reminder", "paused"].includes(state.phase) ? state.previousPhase || "playing" : state.phase;
+    const pausedFrom = state.pauseReturnPhase;
+    const overlayBase = ["skill_shop", "skill_reminder"].includes(pausedFrom) ? state.previousPhase : pausedFrom;
+    const worldPhase = state.phase === "paused"
+      ? overlayBase || state.networkWorldPhase || "playing"
+      : ["skill_shop", "skill_reminder"].includes(state.phase) ? state.previousPhase || "playing" : state.phase;
     return {
       phase: worldPhase, phaseTimer: state.phaseTimer, currentStage: state.currentStage, roundTimer: state.roundTimer, roundElapsed: state.roundElapsed,
       roundWinnerId: state.roundWinnerId, isTiebreaker: state.isTiebreaker, tiebreakerIds: state.tiebreakerIds, isSuddenDeath: state.isSuddenDeath,
@@ -921,7 +1000,7 @@
   }
 
   function broadcastNetworkState(dt) {
-    if (state.lobbyMode !== "network" || !network.isHost || !network.connected) return;
+    if (state.lobbyMode !== "network" || !network.isHost || !network.connected || !network.room?.started) return;
     state.networkSnapshotTimer -= dt;
     if (state.networkSnapshotTimer > 0) return;
     state.networkSnapshotTimer = 0.05;
@@ -929,9 +1008,9 @@
   }
 
   function applyNetworkSnapshot(snapshot) {
-    if (!snapshot || state.lobbyMode !== "network") return;
+    if (!snapshot || state.lobbyMode !== "network" || state.phase === "lobby") return;
     const previousLocalPhase = state.phase;
-    const overlayOpen = ["skill_shop", "skill_reminder"].includes(state.phase);
+    const overlayOpen = ["skill_shop", "skill_reminder", "paused"].includes(state.phase);
     state.networkWorldPhase = snapshot.phase;
     if (!overlayOpen && !["briefing", "stage_intro"].includes(state.phase)) state.phase = snapshot.phase;
     const scalarFields = ["phaseTimer", "currentStage", "roundTimer", "roundElapsed", "roundWinnerId", "isTiebreaker", "tiebreakerIds", "isSuddenDeath", "suddenZone", "gravityMode", "gravityFlipped", "mechanicNotice", "mechanicNoticeColor", "mechanicNoticeTimer", "screenShake", "flash", "matchWinnerId"];
@@ -963,11 +1042,11 @@
   }
 
   function sendNetworkInput(dt) {
-    if (state.lobbyMode !== "network" || network.isHost || !network.connected) return;
+    if (state.lobbyMode !== "network" || network.isHost || !network.connected || !network.room?.started) return;
     network.inputTimer -= dt;
     if (network.inputTimer > 0) return;
     network.inputTimer = 0.05;
-    const active = ["playing", "sudden_death"].includes(state.networkWorldPhase || state.phase) && !["skill_shop", "skill_reminder"].includes(state.phase);
+    const active = ["playing", "sudden_death"].includes(state.networkWorldPhase || state.phase) && !["skill_shop", "skill_reminder", "paused"].includes(state.phase);
     const input = active ? normalizeOrZero((keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0), (keys.has("KeyS") ? 1 : 0) - (keys.has("KeyW") ? 1 : 0)) : { x: 0, y: 0 };
     const serialized = `${input.x.toFixed(2)},${input.y.toFixed(2)}`;
     if (serialized !== network.lastInput || active) {
@@ -1109,6 +1188,7 @@
     setScreen(skillShopScreen, false);
     setScreen(skillReminderScreen, false);
     setGameplayGuides(false);
+    gameSessionButton.hidden = false;
     renderBriefing();
   }
 
@@ -2286,6 +2366,7 @@
   function finishMatch(winnerId) {
     state.phase = "ended";
     setGameplayGuides(false);
+    gameSessionButton.hidden = true;
     state.matchWinnerId = winnerId;
     const winner = getPlayer(winnerId);
     const ranked = [...state.players].sort((a, b) => b.crowns - a.crowns || b.eliminations - a.eliminations || a.damageTaken - b.damageTaken);
@@ -3376,16 +3457,38 @@
     return false;
   }
 
+  function openGameMenu() {
+    const allowed = ["briefing", "stage_intro", "countdown", "playing", "sudden_death", "round_result", "skill_shop", "skill_reminder"];
+    if (!allowed.includes(state.phase)) return false;
+    state.pauseReturnPhase = state.phase;
+    state.phase = "paused";
+    keys.clear();
+    pauseEyebrow.textContent = state.lobbyMode === "network" ? "联机游戏菜单" : "游戏菜单";
+    pauseTitle.textContent = "要继续，还是先返回？";
+    pauseHint.textContent = "返回准备大厅会放弃当前这局，但不会刷新网页或改变访问链接。";
+    pauseRoomButton.textContent = state.lobbyMode === "network" && network.room ? "返回当前房间" : "返回准备大厅";
+    pauseRoomButton.disabled = false;
+    pauseExitButton.disabled = false;
+    pauseNetworkNote.hidden = !(state.lobbyMode === "network" && network.room);
+    setScreen(pauseScreen, true);
+    gameSessionButton.hidden = true;
+    return true;
+  }
+
+  function resumeFromGameMenu() {
+    if (state.phase !== "paused") return false;
+    const fallback = state.lobbyMode === "network" && !network.isHost ? state.networkWorldPhase : "playing";
+    state.phase = state.pauseReturnPhase || fallback || "playing";
+    state.pauseReturnPhase = null;
+    setScreen(pauseScreen, false);
+    gameSessionButton.hidden = false;
+    keys.clear();
+    return true;
+  }
+
   function togglePause() {
-    if (["playing", "sudden_death"].includes(state.phase)) {
-      state.previousPhase = state.phase;
-      state.phase = "paused";
-      keys.clear();
-      setScreen(pauseScreen, true);
-    } else if (state.phase === "paused") {
-      state.phase = state.previousPhase || "playing";
-      setScreen(pauseScreen, false);
-    }
+    if (state.phase === "paused") return resumeFromGameMenu();
+    return openGameMenu();
   }
 
   document.querySelectorAll("#humanPicker .count-button").forEach(button => button.addEventListener("click", () => {
@@ -3398,11 +3501,15 @@
   }));
 
   startButton.addEventListener("click", startGame);
-  replayButton.addEventListener("click", startGame);
+  replayButton.addEventListener("click", () => state.lobbyMode === "network" && network.room ? requestReturnToRoom() : startGame());
   menuButton.addEventListener("click", returnToMenu);
   homeOptionsButton.addEventListener("click", () => { homeHelp.hidden = !homeHelp.hidden; sound("select"); });
   homeQuitButton.addEventListener("click", () => showToast("浏览器版请直接关闭页面；进度不会写入本地", "#ffd36a", 2.4));
   lobbyBackButton.addEventListener("click", returnToMenu);
+  gameSessionButton.addEventListener("click", openGameMenu);
+  pauseResumeButton.addEventListener("click", resumeFromGameMenu);
+  pauseRoomButton.addEventListener("click", requestReturnToRoom);
+  pauseExitButton.addEventListener("click", returnToMenu);
   lobbyStartButton.addEventListener("click", launchFromLobby);
   skillShopCloseButton.addEventListener("click", closeSkillShop);
   networkCreateButton.addEventListener("click", createNetworkRoom);
@@ -3423,7 +3530,7 @@
   document.querySelector("#modePicker").addEventListener("click", event => {
     const button = event.target.closest("[data-mode]");
     if (!button || state.phase !== "lobby") return;
-    if (state.lobbyMode === "network" && button.dataset.mode !== "network") networkSend({ type: "leave_room" });
+    if (state.lobbyMode === "network" && button.dataset.mode !== "network") leaveCurrentNetworkRoom();
     state.lobbyMode = button.dataset.mode;
     humanCount = state.lobbyMode === "ai" || state.lobbyMode === "network" ? 1 : Math.max(2, humanCount);
     state.lobbyActivePlayer = 0;

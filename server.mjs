@@ -56,6 +56,20 @@ function broadcastRoom(room) {
   for (const player of room.players) send(clients.get(player.clientId)?.socket, { type: "room_state", room: snapshot, clientId: player.clientId });
 }
 
+function returnRoomToLobby(room, notice = "本局已结束，所有玩家已返回房间") {
+  room.started = false;
+  room.players.forEach(player => { player.ready = false; });
+  const snapshot = serializeRoom(room);
+  for (const player of room.players) {
+    send(clients.get(player.clientId)?.socket, {
+      type: "match_returned_to_room",
+      room: snapshot,
+      clientId: player.clientId,
+      notice
+    });
+  }
+}
+
 function nextSlot(room) {
   for (let slot = 0; slot < 4; slot++) if (!room.players.some(player => player.slot === slot)) return slot;
   return -1;
@@ -70,11 +84,15 @@ function leaveRoom(clientId) {
   const client = clients.get(clientId);
   const room = client?.roomCode ? rooms.get(client.roomCode) : null;
   if (!room) return;
+  const departingPlayer = room.players.find(player => player.clientId === clientId);
+  const interruptedMatch = room.started;
   room.players = room.players.filter(player => player.clientId !== clientId);
   client.roomCode = null;
   if (!room.players.length) { rooms.delete(room.code); return; }
-  if (room.hostId === clientId) room.hostId = room.players.sort((a, b) => a.slot - b.slot)[0].clientId;
-  broadcastRoom(room);
+  if (room.hostId === clientId) room.hostId = [...room.players].sort((a, b) => a.slot - b.slot)[0].clientId;
+  if (interruptedMatch) {
+    returnRoomToLobby(room, `${departingPlayer?.name || "一名玩家"}已离开，本局结束并返回房间`);
+  } else broadcastRoom(room);
 }
 
 function joinRoom(client, room, name) {
@@ -108,13 +126,23 @@ function handleMessage(client, message) {
     joinRoom(client, room, message.name);
     return;
   }
-  if (message.type === "leave_room") { leaveRoom(client.id); return; }
+  if (message.type === "leave_room") {
+    leaveRoom(client.id);
+    send(client.socket, { type: "room_left" });
+    return;
+  }
   const room = rooms.get(client.roomCode);
   if (!room) return send(client.socket, { type: "error", message: "请先加入房间" });
   const player = room.players.find(item => item.clientId === client.id);
   if (!player) return;
 
+  if (message.type === "return_to_room") {
+    returnRoomToLobby(room, `${player.name}结束了当前比赛，所有玩家已返回房间`);
+    return;
+  }
+
   if (message.type === "room_action") {
+    if (room.started) return send(client.socket, { type: "error", message: "比赛进行中，请先返回房间" });
     if (message.action === "ready") player.ready = Boolean(message.value);
     else if (message.action === "character") {
       const character = Math.max(0, Math.min(5, Number(message.value) || 0));
@@ -135,18 +163,22 @@ function handleMessage(client, message) {
   }
 
   if (message.type === "input" && client.id !== room.hostId) {
+    if (!room.started) return;
     send(hostSocket(room), { type: "remote_input", slot: player.slot, input: message.input });
     return;
   }
   if (message.type === "action" && client.id !== room.hostId) {
+    if (!room.started) return;
     send(hostSocket(room), { type: "remote_action", slot: player.slot, action: message.action, value: message.value });
     return;
   }
   if (message.type === "host_state" && client.id === room.hostId) {
+    if (!room.started) return;
     for (const other of room.players) if (other.clientId !== client.id) send(clients.get(other.clientId)?.socket, { type: "world_state", snapshot: message.snapshot });
     return;
   }
   if (message.type === "host_event" && client.id === room.hostId) {
+    if (!room.started) return;
     for (const other of room.players) if (other.clientId !== client.id) send(clients.get(other.clientId)?.socket, message);
   }
 }

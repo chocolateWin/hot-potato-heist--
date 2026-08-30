@@ -82,6 +82,17 @@ canvas {
   backdrop-filter: blur(8px);
 }
 
+#pauseScreen { z-index: 20; }
+
+.pause-panel { width: min(610px, 90%); }
+.pause-panel h2 { margin-bottom: 8px; }
+.pause-panel > p { margin: 0 0 19px; color: var(--muted); }
+.pause-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+.pause-actions .pixel-button { min-height: 48px; font-size: 13px; }
+.pause-actions .pixel-button:first-child { grid-column: 1 / -1; }
+.pause-network-note { display: block; margin-top: 17px; color: #ffd47a; font-size: 11px; line-height: 1.55; }
+.pause-network-note[hidden] { display: none; }
+
 .panel {
   position: relative;
   width: min(860px, 86%);
@@ -535,6 +546,25 @@ kbd {
   font-size: 11px;
 }
 
+.game-session-button {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  z-index: 14;
+  min-height: 32px;
+  padding: 5px 11px;
+  border: 2px solid #8a5a24;
+  border-radius: 5px;
+  color: #2b1608;
+  background: linear-gradient(#ffe17b, #d79a32);
+  box-shadow: inset 0 0 0 2px #fff0a6, 0 3px 0 #4c2711, 0 8px 18px rgba(0,0,0,.32);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 1000;
+}
+.game-session-button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.game-session-button[hidden] { display: none; }
+
 @media (max-height: 700px), (max-width: 900px) {
   .panel { padding: 22px 34px; }
   .rule-strip { margin: 12px 0 14px; }
@@ -547,6 +577,8 @@ kbd {
   .setup-row { align-items: center; flex-direction: column; gap: 9px; }
   .controls-panel { grid-template-columns: repeat(2, 1fr); }
   .panel { width: 94%; }
+  .pause-actions { grid-template-columns: 1fr; }
+  .pause-actions .pixel-button:first-child { grid-column: auto; }
 }
 
 /* v12.4 · 像素酒馆首页、统一大厅与局域网联机 */
@@ -663,6 +695,8 @@ kbd {
   font-size: 24px;
 }
 .pixel-button--secondary { font-size: 16px; }
+.pixel-button--danger { border-color: #6f1f27; color: #fff2e4; background: linear-gradient(#b33b43, #772128); box-shadow: inset 0 0 0 2px #e36a66, 0 5px 0 #351014; }
+.pixel-button--danger:hover:not(:disabled) { filter: brightness(1.1); }
 .pixel-button:disabled {
   opacity: .55;
   cursor: not-allowed;

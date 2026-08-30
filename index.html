@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#17152d">
   <title>烫手山芋大劫案</title>
   <link rel="preload" as="image" href="/assets/ui/tavern-home.webp" type="image/webp" fetchpriority="high">
-  <link rel="stylesheet" href="/style.css?v=12.4.1">
+  <link rel="stylesheet" href="/style.css?v=12.5.0">
 </head>
 <body>
   <main id="gameShell" class="game-shell">
@@ -15,7 +15,7 @@
     <section id="startScreen" class="screen screen--visible home-screen">
       <div class="home-topbar">
         <span class="pixel-plaque">ROOM: HOME</span>
-        <span class="pixel-plaque">v12.4 LAN</span>
+        <span class="pixel-plaque">v12.5 LAN</span>
       </div>
       <div class="home-title-lockup">
         <span class="home-crown">♛</span>
@@ -164,10 +164,16 @@
     </section>
 
     <section id="pauseScreen" class="screen">
-      <div class="panel compact-panel">
-        <div class="eyebrow">作案暂停</div>
-        <h2>先喘口气</h2>
-        <p>按 <kbd>ESC</kbd> 继续</p>
+      <div class="panel compact-panel pause-panel">
+        <div id="pauseEyebrow" class="eyebrow">游戏菜单</div>
+        <h2 id="pauseTitle">先喘口气</h2>
+        <p id="pauseHint">选择继续游戏、返回准备大厅或退出到首页。</p>
+        <div class="pause-actions">
+          <button id="pauseResumeButton" class="pixel-button pixel-button--start">继续游戏</button>
+          <button id="pauseRoomButton" class="pixel-button pixel-button--secondary">返回准备大厅</button>
+          <button id="pauseExitButton" class="pixel-button pixel-button--danger">退出到首页</button>
+        </div>
+        <small id="pauseNetworkNote" class="pause-network-note" hidden>联机时返回房间或退出本局，会结束当前比赛并让其余玩家回到房间，避免出现卡局。</small>
       </div>
     </section>
 
@@ -188,10 +194,12 @@
     </aside>
     <aside id="gameStageGuide" class="game-stage-guide" hidden></aside>
 
+    <button id="gameSessionButton" class="game-session-button" hidden>退出 / 房间</button>
+
     <div id="toast" class="toast" aria-live="polite"></div>
-    <div class="corner-help"><kbd>Tab</kbd> 技能工坊　<kbd>ESC</kbd> 暂停　<kbd>?</kbd> 键位框</div>
+    <div class="corner-help"><kbd>Tab</kbd> 技能工坊　<kbd>ESC</kbd> 游戏菜单　<kbd>?</kbd> 键位框</div>
   </main>
 
-  <script src="/game.js?v=12.4.1" defer></script>
+  <script src="/game.js?v=12.5.0" defer></script>
 </body>
 </html>
