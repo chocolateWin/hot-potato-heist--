@@ -1,10 +1,13 @@
 {
   "name": "hot-potato-heist-lan",
-  "version": "12.4.0",
+  "version": "12.4.1",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.mjs"
+    "build": "node build.mjs",
+    "start": "node server.mjs",
+    "test": "node test/server-smoke.mjs",
+    "test:browser": "node test/browser-smoke.mjs"
   },
   "dependencies": {
     "ws": "8.21.3"

@@ -12,6 +12,17 @@ const port = Number(process.env.PORT) || 8080;
 const rooms = new Map();
 const clients = new Map();
 const mime = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".webp": "image/webp" };
+const commonHeaders = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin"
+};
+
+function cacheControl(relativePath) {
+  if (relativePath === "index.html") return "no-cache";
+  if (relativePath === "game.js" || relativePath === "style.css") return "public, max-age=31536000, immutable";
+  if (relativePath.startsWith("assets/")) return "public, max-age=604800, stale-while-revalidate=86400";
+  return "no-cache";
+}
 
 function send(socket, payload) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
@@ -143,16 +154,41 @@ function handleMessage(client, message) {
 const server = http.createServer(async (request, response) => {
   try {
     const requestPath = decodeURIComponent(new URL(request.url, `http://${request.headers.host}`).pathname);
+    if (requestPath === "/healthz") {
+      response.writeHead(200, { ...commonHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      return response.end(JSON.stringify({ ok: true }));
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.writeHead(405, { ...commonHeaders, Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" });
+      return response.end("Method not allowed");
+    }
     const relative = requestPath === "/" ? "index.html" : requestPath.replace(/^\/+/, "");
     const safe = normalize(relative).replace(/^(\.\.(\/|\\|$))+/, "");
     const filePath = join(root, safe);
     const info = await stat(filePath);
     if (!info.isFile()) throw new Error("Not a file");
+    const etag = `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`;
+    const headers = {
+      ...commonHeaders,
+      "Content-Type": mime[extname(filePath).toLowerCase()] || "application/octet-stream",
+      "Content-Length": String(info.size),
+      "Cache-Control": cacheControl(safe.replaceAll("\\", "/")),
+      "Last-Modified": info.mtime.toUTCString(),
+      ETag: etag
+    };
+    if (request.headers["if-none-match"] === etag) {
+      response.writeHead(304, headers);
+      return response.end();
+    }
+    if (request.method === "HEAD") {
+      response.writeHead(200, headers);
+      return response.end();
+    }
     const data = await readFile(filePath);
-    response.writeHead(200, { "Content-Type": mime[extname(filePath).toLowerCase()] || "application/octet-stream", "Cache-Control": "no-store" });
+    response.writeHead(200, headers);
     response.end(data);
   } catch {
-    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    response.writeHead(404, { ...commonHeaders, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
     response.end("Not found");
   }
 });

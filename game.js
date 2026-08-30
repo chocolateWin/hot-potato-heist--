@@ -128,7 +128,7 @@
   ];
 
   const ASSET_PATHS = {
-    ui: { home: "assets/ui/tavern-home.png" },
+    ui: { home: "assets/ui/tavern-home.webp" },
     maps: {
       ballroom: "assets/maps/ballroom.webp",
       garden: "assets/maps/garden.webp",
@@ -353,15 +353,25 @@
     if (visible) renderGameGuides();
   }
 
-  function preloadAssets() {
-    const paths = [...Object.values(ASSET_PATHS.ui), ...Object.values(ASSET_PATHS.maps), ...Object.values(ASSET_PATHS.characters).flatMap(roster => Object.values(roster))];
-    paths.forEach(path => {
+  function loadAsset(path, priority = "auto") {
+    if (!path || loadedAssets.has(path)) return;
       const image = new Image();
       image.decoding = "async";
+      image.fetchPriority = priority;
       image.src = path;
       loadedAssets.set(path, image);
-    });
+  }
+
+  function preloadAssets() {
+    loadAsset(ASSET_PATHS.ui.home, "high");
     startScreen.style.backgroundImage = `url("${ASSET_PATHS.ui.home}")`;
+
+    const preloadGameArt = () => {
+      const paths = [...Object.values(ASSET_PATHS.maps), ...Object.values(ASSET_PATHS.characters).flatMap(roster => Object.values(roster))];
+      paths.forEach(path => loadAsset(path, "low"));
+    };
+    if ("requestIdleCallback" in window) window.requestIdleCallback(preloadGameArt, { timeout: 2500 });
+    else window.setTimeout(preloadGameArt, 800);
   }
 
   function getAsset(path) {

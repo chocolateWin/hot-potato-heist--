@@ -1,41 +1,27 @@
-import { readFile, writeFile, readdir } from "node:fs/promises";
-import { dirname, extname, join, relative } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// 源码包为自包含结构：本脚本与 index.html、game.js、style.css 同级。
 const projectDirectory = dirname(fileURLToPath(import.meta.url));
-
-async function listFiles(directory) {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const nested = await Promise.all(entries.map((entry) => {
-    const path = join(directory, entry.name);
-    return entry.isDirectory() ? listFiles(path) : [path];
-  }));
-  return nested.flat();
-}
-
-const mimeTypes = {
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg"
-};
+const packageJson = JSON.parse(await readFile(join(projectDirectory, "package.json"), "utf8"));
+const version = packageJson.version;
 
 let html = await readFile(join(projectDirectory, "index.html"), "utf8");
-const style = await readFile(join(projectDirectory, "style.css"), "utf8");
-let game = await readFile(join(projectDirectory, "game.js"), "utf8");
+const stylesheet = `  <link rel="stylesheet" href="/style.css?v=${version}">`;
+const script = `  <script src="/game.js?v=${version}" defer></script>`;
+const homePreload = "  <link rel=\"preload\" as=\"image\" href=\"/assets/ui/tavern-home.webp\" type=\"image/webp\" fetchpriority=\"high\">";
 
-for (const assetPath of await listFiles(join(projectDirectory, "assets"))) {
-  const mime = mimeTypes[extname(assetPath).toLowerCase()];
-  if (!mime) continue;
-  const sourcePath = relative(projectDirectory, assetPath).replaceAll("\\", "/");
-  const data = await readFile(assetPath);
-  const dataUrl = `data:${mime};base64,${data.toString("base64")}`;
-  game = game.replaceAll(JSON.stringify(sourcePath), JSON.stringify(dataUrl));
+const stylePattern = /  <style>[\s\S]*?<\/style>|  <link rel="stylesheet" href="\/style\.css\?v=[^"]+">/;
+const scriptPattern = /  <script>[\s\S]*?<\/script>|  <script src="\/game\.js\?v=[^"]+" defer><\/script>/;
+
+if (!stylePattern.test(html)) throw new Error("index.html 中未找到可替换的样式入口");
+if (!scriptPattern.test(html)) throw new Error("index.html 中未找到可替换的脚本入口");
+
+html = html.replace(stylePattern, stylesheet);
+html = html.replace(scriptPattern, script);
+if (!html.includes("/assets/ui/tavern-home.webp")) {
+  html = html.replace(stylesheet, `${homePreload}\n${stylesheet}`);
 }
-
-html = html.replace(/<style>[\s\S]*?<\/style>/, `<style>\n${style}\n</style>`);
-html = html.replace(/<script>[\s\S]*?<\/script>/, `<script>\n${game}\n</script>`);
 await writeFile(join(projectDirectory, "index.html"), html, "utf8");
 
-console.log("构建完成：index.html 已更新为内嵌全部样式、脚本和美术资源的单文件版。");
+console.log(`构建完成：已生成分文件、可缓存的 Web 版本 v${version}。`);
