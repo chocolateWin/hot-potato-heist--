@@ -10,7 +10,6 @@ services:
     numInstances: 1
     autoDeployTrigger: "off"
     renderSubdomainPolicy: enabled
-    maxShutdownDelaySeconds: 30
     envVars:
       - key: NODE_VERSION
         value: "22.22.0"
