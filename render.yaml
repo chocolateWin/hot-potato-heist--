@@ -4,11 +4,11 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm ci
+    buildCommand: npm ci && npm run build
     startCommand: npm start
-    healthCheckPath: /
+    healthCheckPath: /healthz
     numInstances: 1
-    autoDeployTrigger: "off"
+    autoDeployTrigger: commit
     renderSubdomainPolicy: enabled
     envVars:
       - key: NODE_VERSION
