@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: hot-potato-heist
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    numInstances: 1
+    autoDeployTrigger: "off"
+    renderSubdomainPolicy: enabled
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: NODE_VERSION
+        value: "22.22.0"

@@ -1,5 +1,20 @@
 # hot-potato-heist--
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2FchocolateWin%2Fhot-potato-heist--)
+
+## 公网联机版一键部署
+
+点击上方 **Deploy to Render**，即可创建同时承载网页与 WebSocket 房间服务的公网版本。
+
+- 区域：新加坡
+- 构建命令：`npm ci`
+- 启动命令：`npm start`
+- 健康检查：`/`
+- 实例：单实例（房间状态保存在服务器内存中）
+- 公网协议：页面使用 HTTPS，联机自动使用 WSS
+
+首次进入免费实例可能需要等待冷启动；部署完成后直接分享 Render 提供的 `onrender.com` 地址即可联机。
+
 ## 完整游戏源码
 
 仓库现已包含《烫手山芋大劫案》v12.4 的单机版、局域网联机服务器、三张地图、六名角色素材和完整构建脚本。
